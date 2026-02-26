@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Gesture Quiz Game</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+  <style>
+    body { text-align:center; font-family:Arial; background:#111; color:white; }
+    video, canvas { position:absolute; left:50%; transform:translateX(-50%); }
+    #ui { position:relative; margin-top:480px; }
+    button { padding:10px 20px; font-size:18px; }
+  </style>
+</head>
+<body>
+
+<h2>Gesture Quiz</h2>
+<p>ยกมือซ้าย = A | ยกมือขวา = B | กระโดด = C</p>
+
+<video id="video" width="640" height="480" autoplay muted></video>
+<canvas id="canvas" width="640" height="480"></canvas>
+
+<div id="ui">
+  <h3 id="question">What is plural of "cat"?</h3>
+  <p>A: cat | B: cats | C: dog</p>
+  <h2 id="result"></h2>
+  <h2>Score: <span id="score">0</span></h2>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const resultText = document.getElementById("result");
+const scoreText = document.getElementById("score");
+
+let score = 0;
+let previousHipY = null;
+
+navigator.mediaDevices.getUserMedia({ video: true }).then(stream => {
+  video.srcObject = stream;
+});
+
+const pose = new Pose({
+  locateFile: (file) => {
+    return `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`;
+  }
+});
+
+pose.setOptions({
+  modelComplexity: 0,
+  smoothLandmarks: true,
+  minDetectionConfidence: 0.5,
+  minTrackingConfidence: 0.5
+});
+
+pose.onResults(results => {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(results.image,0,0,canvas.width,canvas.height);
+
+  if (!results.poseLandmarks) return;
+
+  const landmarks = results.poseLandmarks;
+
+  const leftWrist = landmarks[15];
+  const rightWrist = landmarks[16];
+  const nose = landmarks[0];
+  const hip = landmarks[24];
+
+  // ตรวจยกมือซ้าย
+  if (leftWrist.y < nose.y - 0.1) {
+    checkAnswer("A");
+  }
+
+  // ตรวจยกมือขวา
+  if (rightWrist.y < nose.y - 0.1) {
+    checkAnswer("B");
+  }
+
+  // ตรวจจับกระโดด
+  if (previousHipY && hip.y < previousHipY - 0.05) {
+    checkAnswer("C");
+  }
+
+  previousHipY = hip.y;
+});
+
+const camera = new Camera(video, {
+  onFrame: async () => {
+    await pose.send({image: video});
+  },
+  width: 640,
+  height: 480
+});
+
+camera.start();
+
+function checkAnswer(choice){
+  if(choice === "B"){
+    resultText.innerText = "Correct!";
+    score++;
+  } else {
+    resultText.innerText = "Wrong!";
+  }
+  scoreText.innerText = score;
+}
+</script>
+
+</body>
+</html>
